@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DeskGate, Mark, PageHead } from "@/components/ui";
 import { can } from "@/lib/access";
 import { api } from "@/lib/api";
+import { GST_STATE_NAMES, validateGSTIN } from "@/lib/indian-tax";
 import { useSession } from "@/lib/session";
 import { specimen } from "@/lib/specimen";
 import type { HSNSACCode, PlaybookEntry, TenantProfile } from "@/lib/types";
@@ -26,6 +27,7 @@ function SettingsBody() {
   const [err, setErr] = useState("");
 
   const allowWrite = session ? can(session.role, "master") : false;
+  const gstinCheck = profile?.gstin ? validateGSTIN(profile.gstin) : null;
 
   useEffect(() => {
     if (!session) return;
@@ -51,6 +53,10 @@ function SettingsBody() {
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!session || !profile) return;
+    if (profile.gstin.trim() && gstinCheck && !gstinCheck.valid) {
+      setErr(gstinCheck.error ?? "Invalid GSTIN checksum.");
+      return;
+    }
     if (session.specimen) {
       Object.assign(specimen.tenantProfile, profile);
       setSavedMsg("Updated for this specimen session.");
@@ -99,10 +105,31 @@ function SettingsBody() {
           <div className="grid-2" style={{ marginTop: 12 }}>
             <label className="lbl">
               GSTIN
-              <input className="field num" value={profile.gstin} onChange={(e) => setProfile({ ...profile, gstin: e.target.value.toUpperCase() })} disabled={!allowWrite} />
+              <input
+                className="field num"
+                value={profile.gstin}
+                maxLength={15}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase().replace(/\s+/g, "");
+                  const parsed = validateGSTIN(val);
+                  setProfile({
+                    ...profile,
+                    gstin: val,
+                    state_code: parsed.valid && parsed.stateCode ? parsed.stateCode : profile.state_code,
+                  });
+                }}
+                disabled={!allowWrite}
+              />
+              {gstinCheck ? (
+                <span style={{ fontSize: 12, fontWeight: 400, color: gstinCheck.valid ? "var(--ok)" : "var(--late)" }}>
+                  {gstinCheck.valid
+                    ? `Verified checksum · ${gstinCheck.stateCode} ${gstinCheck.stateName} · PAN ${gstinCheck.pan} (${gstinCheck.entityTypeLabel})`
+                    : gstinCheck.error}
+                </span>
+              ) : null}
             </label>
             <label className="lbl">
-              State Code & Active LUT ARN
+              State Code ({GST_STATE_NAMES[profile.state_code] ?? "Custom"}) & Active LUT ARN
               <div style={{ display: "grid", gridTemplateColumns: "80px 1fr", gap: 8 }}>
                 <input className="field num" value={profile.state_code} onChange={(e) => setProfile({ ...profile, state_code: e.target.value })} disabled={!allowWrite} />
                 <input className="field num" placeholder="AD270426001928L" value={profile.active_lut_arn} onChange={(e) => setProfile({ ...profile, active_lut_arn: e.target.value })} disabled={!allowWrite} />

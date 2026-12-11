@@ -7,6 +7,7 @@ import { Dialog, DeskGate, Mark, PageHead } from "@/components/ui";
 import { can } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useDesk } from "@/lib/desk";
+import { validateGSTIN } from "@/lib/indian-tax";
 import { useListKeys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import { specimen } from "@/lib/specimen";
@@ -121,13 +122,20 @@ function AddParty({ onClose, onSaved, sessionTenant }: { onClose: () => void; on
   const [foreign, setForeign] = useState(false);
   const [country, setCountry] = useState("IN");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [pan, setPan] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const gstinCheck = gstin.trim() ? validateGSTIN(gstin) : null;
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!session) return;
+    if (!foreign && gstin.trim() && gstinCheck && !gstinCheck.valid) {
+      setError(gstinCheck.error ?? "Invalid GSTIN checksum.");
+      return;
+    }
     if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan.toUpperCase())) {
       setError("PAN should look like ABCDE1234F.");
       return;
@@ -142,11 +150,11 @@ function AddParty({ onClose, onSaved, sessionTenant }: { onClose: () => void; on
         country_code: foreign ? country : "IN",
         currency: foreign ? "USD" : "INR",
         gstin,
-        state_code: foreign ? "" : "27",
+        state_code: foreign ? "" : (gstinCheck?.stateCode ?? "27"),
         is_msme: isMsme,
         udyam_number: udyam,
         email,
-        phone: "",
+        phone,
         pan_on_file: Boolean(pan),
       });
       onSaved();
@@ -166,6 +174,7 @@ function AddParty({ onClose, onSaved, sessionTenant }: { onClose: () => void; on
         country_code: foreign ? country : "IN",
         currency: foreign ? "USD" : "INR",
         email,
+        phone,
         pan,
       });
       onSaved();
@@ -196,7 +205,27 @@ function AddParty({ onClose, onSaved, sessionTenant }: { onClose: () => void; on
         <div className="grid-2">
           <label className="lbl">
             GSTIN
-            <input className="field num" value={gstin} onChange={(event) => setGstin(event.target.value.toUpperCase())} />
+            <input
+              className="field num"
+              maxLength={15}
+              value={gstin}
+              placeholder="27AABCU9603R1ZN"
+              onChange={(event) => {
+                const val = event.target.value.toUpperCase().replace(/\s+/g, "");
+                setGstin(val);
+                const parsed = validateGSTIN(val);
+                if (parsed.valid && parsed.pan) {
+                  setPan(parsed.pan);
+                }
+              }}
+            />
+            {gstinCheck ? (
+              <span style={{ fontSize: 12, fontWeight: 400, color: gstinCheck.valid ? "var(--ok)" : "var(--late)" }}>
+                {gstinCheck.valid
+                  ? `Valid · ${gstinCheck.stateCode} ${gstinCheck.stateName} · ${gstinCheck.entityTypeLabel}`
+                  : gstinCheck.error}
+              </span>
+            ) : null}
           </label>
           <label className="lbl">
             PAN
@@ -223,10 +252,16 @@ function AddParty({ onClose, onSaved, sessionTenant }: { onClose: () => void; on
             <input className="field num" value={country} maxLength={2} onChange={(event) => setCountry(event.target.value.toUpperCase())} />
           </label>
         ) : null}
-        <label className="lbl">
-          Email
-          <input className="field" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        </label>
+        <div className="grid-2">
+          <label className="lbl">
+            Email
+            <input className="field" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <label className="lbl">
+            WhatsApp / Phone
+            <input className="field num" type="tel" placeholder="+91 98200 11223" value={phone} onChange={(event) => setPhone(event.target.value)} />
+          </label>
+        </div>
         {error ? <p className="err">{error}</p> : null}
         <div className="row-actions">
           <button className="btn" type="submit" disabled={busy}>

@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { validateGSTIN } from "@/lib/indian-tax";
 import { useSession } from "@/lib/session";
 
 const questions = [
@@ -118,7 +120,20 @@ export default function SignInPage() {
                 </label>
                 <label className="lbl">
                   GSTIN (optional)
-                  <input className="field num" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="27AABCA1234A1Z5" />
+                  <input
+                    className="field num"
+                    maxLength={15}
+                    value={gstin}
+                    onChange={(e) => {
+                      const v = e.target.value.toUpperCase().replace(/\s+/g, "");
+                      setGstin(v);
+                      const parsed = validateGSTIN(v);
+                      if (parsed.valid && parsed.stateCode) {
+                        setStateCode(parsed.stateCode);
+                      }
+                    }}
+                    placeholder="27AABCA1234A1Z5"
+                  />
                 </label>
               </div>
             </>
@@ -166,6 +181,11 @@ export default function SignInPage() {
           >
             Look at a specimen desk
           </button>
+          <div style={{ textAlign: "center", fontSize: 13, color: "var(--stone)" }}>
+            <Link href="/tools" style={{ textDecoration: "underline" }}>
+              Open GSTIN Validator, Due Dates & Invoice Calculators
+            </Link>
+          </div>
         </form>
       </section>
     </div>

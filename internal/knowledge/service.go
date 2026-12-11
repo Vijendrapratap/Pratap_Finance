@@ -81,18 +81,57 @@ var builtinPlaybook = []PlaybookEntry{
 }
 
 var builtinHSNSAC = []HSNSACCode{
+	// Software, SaaS, Cloud & IT Services (Chapter 99)
 	{Code: "998314", Kind: "SAC", Title: "IT design, software development & SaaS platforms", DefaultRate: "18"},
 	{Code: "998313", Kind: "SAC", Title: "IT consulting, technical advisory & architecture", DefaultRate: "18"},
 	{Code: "998315", Kind: "SAC", Title: "Hosting, cloud infrastructure & IT infrastructure provisioning", DefaultRate: "18"},
-	{Code: "998316", Kind: "SAC", Title: "IT infrastructure & network management services", DefaultRate: "18"},
-	{Code: "998311", Kind: "SAC", Title: "Management consulting & business strategy services", DefaultRate: "18"},
-	{Code: "998361", Kind: "SAC", Title: "Advertising, digital marketing & growth services", DefaultRate: "18"},
-	{Code: "998399", Kind: "SAC", Title: "Other professional, technical & UI/UX design services", DefaultRate: "18"},
-	{Code: "998431", Kind: "SAC", Title: "Online text, SaaS content & digital information services", DefaultRate: "18"},
-	{Code: "997331", Kind: "SAC", Title: "Licensing services for right to use computer software", DefaultRate: "18"},
-	{Code: "8471", Kind: "HSN", Title: "Automatic data processing machines (Laptops, Servers, GPU rigs)", DefaultRate: "18"},
-	{Code: "8517", Kind: "HSN", Title: "Networking routers, switches & communication gear", DefaultRate: "18"},
-	{Code: "9403", Kind: "HSN", Title: "Office furniture & workstations", DefaultRate: "18"},
+	{Code: "998316", Kind: "SAC", Title: "IT infrastructure, DevOps & network management services", DefaultRate: "18"},
+	{Code: "998319", Kind: "SAC", Title: "Other IT services, QA testing, data engineering & support", DefaultRate: "18"},
+	{Code: "998431", Kind: "SAC", Title: "Online text, SaaS content, API subscriptions & digital info", DefaultRate: "18"},
+	{Code: "998434", Kind: "SAC", Title: "Software downloads, packaged SaaS & mobile apps", DefaultRate: "18"},
+	{Code: "998439", Kind: "SAC", Title: "Other online digital content & subscription platforms", DefaultRate: "18"},
+	{Code: "997331", Kind: "SAC", Title: "Licensing services for right to use computer software / IP", DefaultRate: "18"},
+
+	// Consulting, Design, Marketing & Agency Services
+	{Code: "998311", Kind: "SAC", Title: "Management consulting, fractional CXO & business strategy", DefaultRate: "18"},
+	{Code: "998312", Kind: "SAC", Title: "Business process consulting, operations & compliance advisory", DefaultRate: "18"},
+	{Code: "998361", Kind: "SAC", Title: "Advertising, digital marketing, SEO & performance growth", DefaultRate: "18"},
+	{Code: "998362", Kind: "SAC", Title: "Sale of advertising space / sponsored placements (non-print)", DefaultRate: "18"},
+	{Code: "998365", Kind: "SAC", Title: "Sale of internet advertising & digital media slots", DefaultRate: "18"},
+	{Code: "998391", Kind: "SAC", Title: "Specialty design, UI/UX, product design & branding services", DefaultRate: "18"},
+	{Code: "998392", Kind: "SAC", Title: "Design originals & brand identity systems", DefaultRate: "18"},
+	{Code: "998399", Kind: "SAC", Title: "Other professional, technical & creative agency services", DefaultRate: "18"},
+	{Code: "998386", Kind: "SAC", Title: "Photography, videography & motion production services", DefaultRate: "18"},
+	{Code: "999612", Kind: "SAC", Title: "Video, audio & post-production editing services", DefaultRate: "18"},
+
+	// Accounting, Legal, Payroll & Back-office
+	{Code: "998211", Kind: "SAC", Title: "Legal advisory & representation services", DefaultRate: "18"},
+	{Code: "998212", Kind: "SAC", Title: "Legal documentation, contracts & compliance filings", DefaultRate: "18"},
+	{Code: "998221", Kind: "SAC", Title: "Financial auditing & statutory assurance services", DefaultRate: "18"},
+	{Code: "998222", Kind: "SAC", Title: "Accounting, bookkeeping, GST & payroll compliance services", DefaultRate: "18"},
+	{Code: "998231", Kind: "SAC", Title: "Corporate tax advisory & return preparation", DefaultRate: "18"},
+	{Code: "998232", Kind: "SAC", Title: "Individual tax & TDS compliance advisory", DefaultRate: "18"},
+	{Code: "998511", Kind: "SAC", Title: "Executive search & technical recruitment services", DefaultRate: "18"},
+	{Code: "998512", Kind: "SAC", Title: "Permanent placement & staffing services", DefaultRate: "18"},
+	{Code: "998513", Kind: "SAC", Title: "Contract staffing & human resource supply", DefaultRate: "18"},
+	{Code: "998596", Kind: "SAC", Title: "Event, conference, booth & summit organisation", DefaultRate: "18"},
+
+	// Workspace, Education, Telecom & Logistics
+	{Code: "997212", Kind: "SAC", Title: "Commercial workspace, coworking & office rental", DefaultRate: "18"},
+	{Code: "999293", Kind: "SAC", Title: "Commercial training, workshops & upskilling cohorts", DefaultRate: "18"},
+	{Code: "998413", Kind: "SAC", Title: "Data transmission, leased lines & business internet", DefaultRate: "18"},
+	{Code: "996812", Kind: "SAC", Title: "Courier & express parcel delivery services", DefaultRate: "18"},
+	{Code: "996511", Kind: "SAC", Title: "Road freight & Goods Transport Agency (GTA — 5% RCM / 12% FCM)", DefaultRate: "5"},
+
+	// Tech Hardware & Office HSN Codes
+	{Code: "8471", Kind: "HSN", Title: "Laptops, workstations, servers & automatic data processing machines", DefaultRate: "18"},
+	{Code: "8473", Kind: "HSN", Title: "Computer components, GPUs, RAM, SSDs & server parts", DefaultRate: "18"},
+	{Code: "8517", Kind: "HSN", Title: "Smartphones, routers, network switches & VoIP gear", DefaultRate: "18"},
+	{Code: "8528", Kind: "HSN", Title: "Monitors, studio displays & projectors", DefaultRate: "18"},
+	{Code: "8504", Kind: "HSN", Title: "UPS power backups, adapters & power supplies", DefaultRate: "18"},
+	{Code: "8523", Kind: "HSN", Title: "External SSDs, security keys & storage media", DefaultRate: "18"},
+	{Code: "9403", Kind: "HSN", Title: "Office desks, chairs & workstation furniture", DefaultRate: "18"},
+	{Code: "4901", Kind: "HSN", Title: "Printed books & technical manuals (Exempt 0%)", DefaultRate: "0"},
 }
 
 // Service provides statutory Indian accounting playbooks, tenant SOPs, and HSN/SAC lookup.

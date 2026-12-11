@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ReminderDialog } from "@/components/reminder-dialog";
 import { DeskGate, Dialog, Mark, Money, PageHead } from "@/components/ui";
 import { can } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useDesk } from "@/lib/desk";
-import { paise } from "@/lib/money";
+import { calculateGSTPaise } from "@/lib/indian-tax";
+import { formatPaise, paise } from "@/lib/money";
 import { useSession } from "@/lib/session";
-import { specimen } from "@/lib/specimen";
-import type { Invoice } from "@/lib/types";
+import { specimen, specimenCompany } from "@/lib/specimen";
+import type { HSNSACCode, Invoice } from "@/lib/types";
 
 export default function SalesPage() {
   return (
@@ -28,6 +30,7 @@ function SalesBody() {
   const [selected, setSelected] = useState<Invoice | null>(null);
   const [creating, setCreating] = useState(false);
   const [paying, setPaying] = useState<Invoice | null>(null);
+  const [reminding, setReminding] = useState<Invoice | null>(null);
 
   const allowPost = session ? can(session.role, "post") : false;
 
@@ -189,9 +192,24 @@ function SalesBody() {
                     <td className="num"><Money value={gst} /></td>
                     <td className="num"><strong><Money value={paise(inv.total_inr)} /></strong></td>
                     <td>
-                      <Mark tone={inv.status === "DRAFT" ? "wait" : isPaid ? "ok" : "wait"}>
-                        {inv.status === "DRAFT" ? "Draft" : inv.payment_status}
-                      </Mark>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <Mark tone={inv.status === "DRAFT" ? "wait" : isPaid ? "ok" : "wait"}>
+                          {inv.status === "DRAFT" ? "Draft" : inv.payment_status}
+                        </Mark>
+                        {!isPaid ? (
+                          <button
+                            className="btn-quiet"
+                            type="button"
+                            style={{ padding: "3px 8px", fontSize: 11 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReminding(inv);
+                            }}
+                          >
+                            Remind
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -300,6 +318,11 @@ function SalesBody() {
                     Record payment
                   </button>
                 ) : null}
+                {selected.payment_status !== "PAID" ? (
+                  <button className="btn-gold" type="button" onClick={() => setReminding(selected)}>
+                    1-Click Reminder
+                  </button>
+                ) : null}
               </div>
               <button className="btn-quiet" type="button" onClick={() => setSelected(null)}>Close</button>
             </div>
@@ -332,6 +355,21 @@ function SalesBody() {
           }}
         />
       ) : null}
+
+      {reminding ? (
+        <ReminderDialog
+          companyName={session?.specimen ? specimenCompany : "FinOS"}
+          partyName={reminding.party_name || "Client"}
+          invoiceNumber={reminding.invoice_number}
+          amountDuePaise={Math.max(0, paise(reminding.total_inr) - paise(reminding.amount_paid_inr))}
+          currency={reminding.currency}
+          dueDate={reminding.due_date}
+          upiId={reminding.upi_id || specimen.tenantProfile.upi_id}
+          shareToken={reminding.public_share_token}
+          initialPhone={parties.find((p) => p.id === reminding.party_id)?.phone}
+          onClose={() => setReminding(null)}
+        />
+      ) : null}
     </>
   );
 }
@@ -359,11 +397,17 @@ function CreateInvoiceDialog({
   const [qty, setQty] = useState("1");
   const [unitPrice, setUnitPrice] = useState("");
   const [gstRate, setGstRate] = useState("18");
+  const [taxInclusive, setTaxInclusive] = useState(false);
+  const [hsnList, setHsnList] = useState<HSNSACCode[]>([]);
   const [accountId, setAccountId] = useState(revenueAccounts[0]?.id ?? "");
   const [postNow, setPostNow] = useState(true);
   const [fxSource, setFxSource] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.hsnSac("").then(setHsnList).catch(() => {});
+  }, []);
 
   async function fetchLiveFX(curr: string) {
     const c = curr.toUpperCase().trim();
@@ -399,18 +443,24 @@ function CreateInvoiceDialog({
     }
   }, [partyId, parties]);
 
-  const inrPreview = (Number(unitPrice || 0) * Number(qty || 1) * Number(fxRate || 1)).toFixed(2);
+  const effectiveGstPct = kind === "EXPORT_LUT" ? 0 : Number(gstRate || 0);
+  const grossEnteredINR = Math.round(Number(unitPrice || 0) * Number(qty || 1) * Number(fxRate || 1) * 100);
+  const gstPreview = calculateGSTPaise(grossEnteredINR, effectiveGstPct, kind === "EXPORT_LUT" ? "EXPORT_LUT" : "INTRA_STATE", taxInclusive);
+  const inrPreview = (gstPreview.taxablePaise / 100).toFixed(2);
+  const unitPriceExclusiveForeign =
+    taxInclusive && effectiveGstPct > 0
+      ? ((Number(unitPrice || 0) * 100) / (100 + effectiveGstPct)).toFixed(4)
+      : unitPrice || "0";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!session) return;
     if (session.specimen) {
       const p = parties.find((x) => x.id === partyId);
-      const foreignTot = Number(unitPrice || 0) * Number(qty || 1);
-      const taxableInr = foreignTot * Number(fxRate || 1);
-      const gstPct = kind === "EXPORT_LUT" ? 0 : Number(gstRate || 0);
-      const gstAmt = (taxableInr * gstPct) / 100;
-      const totInr = taxableInr + gstAmt;
+      const foreignTot = Number(unitPriceExclusiveForeign) * Number(qty || 1);
+      const taxableInr = gstPreview.taxablePaise / 100;
+      const gstAmt = gstPreview.totalTaxPaise / 100;
+      const totInr = gstPreview.totalPaise / 100;
       specimen.invoices.unshift({
         id: `inv-${crypto.randomUUID().slice(0, 8)}`,
         invoice_number: `${kind === "EXPORT_LUT" ? "EXP" : "INV"}-2627-00${15 + specimen.invoices.length}`,
@@ -446,9 +496,9 @@ function CreateInvoiceDialog({
             unit_price_foreign: unitPrice || "0",
             discount_pct: "0.00",
             taxable_inr: taxableInr.toFixed(4),
-            gst_rate: String(gstPct),
-            cgst_inr: (gstAmt / 2).toFixed(4),
-            sgst_inr: (gstAmt / 2).toFixed(4),
+            gst_rate: String(effectiveGstPct),
+            cgst_inr: (gstPreview.cgstPaise / 100).toFixed(4),
+            sgst_inr: (gstPreview.sgstPaise / 100).toFixed(4),
             igst_inr: "0.0000",
             line_total_inr: totInr.toFixed(4),
           },
@@ -472,9 +522,9 @@ function CreateInvoiceDialog({
             description,
             hsn_sac_code: sacCode,
             quantity: qty || "1",
-            unit_price_foreign: unitPrice || "0",
+            unit_price_foreign: unitPriceExclusiveForeign,
             discount_pct: "0",
-            gst_rate: gstRate || "0",
+            gst_rate: String(effectiveGstPct),
             account_id: accountId || undefined,
           },
         ],
@@ -537,7 +587,24 @@ function CreateInvoiceDialog({
         <div className="grid-2">
           <label className="lbl">
             SAC / HSN code
-            <input className="field num" value={sacCode} onChange={(e) => setSacCode(e.target.value)} />
+            <input
+              className="field num"
+              list="finos-sac-list"
+              value={sacCode}
+              onChange={(e) => {
+                const code = e.target.value;
+                setSacCode(code);
+                const match = hsnList.find((h) => h.code === code);
+                if (match && kind !== "EXPORT_LUT") {
+                  setGstRate(match.default_rate);
+                }
+              }}
+            />
+            <datalist id="finos-sac-list">
+              {hsnList.map((h) => (
+                <option key={h.code} value={h.code}>{h.kind} · {h.title} ({h.default_rate}%)</option>
+              ))}
+            </datalist>
           </label>
           <label className="lbl">
             Revenue account
@@ -550,17 +617,33 @@ function CreateInvoiceDialog({
         </div>
         <div className="grid-2">
           <label className="lbl">
-            Amount ({currency})
+            Amount ({currency}) {taxInclusive ? "· Incl. GST" : "· Excl. GST"}
             <input className="field num" placeholder="5000.00" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} required />
           </label>
           <label className="lbl">
             Qty & GST %
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <input className="field num" value={qty} onChange={(e) => setQty(e.target.value)} />
-              <input className="field num" value={gstRate} onChange={(e) => setGstRate(e.target.value)} />
+              <input className="field num" value={gstRate} onChange={(e) => setGstRate(e.target.value)} disabled={kind === "EXPORT_LUT"} />
             </div>
           </label>
         </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <label className="check" style={{ margin: 0 }}>
+            <input type="checkbox" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} disabled={kind === "EXPORT_LUT"} />
+            Entered amount is GST-inclusive
+          </label>
+          {Number(unitPrice || 0) > 0 ? (
+            <span className="num" style={{ fontSize: 12, color: "var(--stone)" }}>
+              Taxable ₹{formatPaise(gstPreview.taxablePaise)} + GST ₹{formatPaise(gstPreview.totalTaxPaise)} = <strong>₹{formatPaise(gstPreview.totalPaise)}</strong>
+            </span>
+          ) : null}
+        </div>
+        {gstPreview.totalPaise > 50000_00 ? (
+          <p style={{ margin: 0, fontSize: 12, color: "var(--stone)", padding: "8px 10px", background: "var(--bone)", borderRadius: 6 }}>
+            Value exceeds ₹50,000: IRN e-invoice required if your AATO exceeds ₹5 Cr; E-Way Bill applies only for physical goods.
+          </p>
+        ) : null}
         <label className="check">
           <input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} />
           Post directly to ledger (creates gap-free invoice & SALES voucher)

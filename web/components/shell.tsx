@@ -54,6 +54,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { href: "/books", founderLabel: "Ledgers", caLabel: "Trial Balance", hint: "Account balances", perm: "read" },
       { href: "/activity", founderLabel: "Activity Log", caLabel: "MCA Edit Log", hint: "Who changed what", perm: "read" },
       { href: "/settings", founderLabel: "Company Setup & Guide", caLabel: "Profile & HSN/SAC", hint: "GSTIN, LUT, UPI & rules", perm: "read" },
+      { href: "/tools", founderLabel: "GST Calculators & Tools", caLabel: "Compliance Utilities", hint: "GSTIN check, due dates & reminders", perm: "read" },
       { href: "/import", founderLabel: "Import from Tally", caLabel: "From Tally", hint: "Read Tally XML/JSON", perm: "tally" },
       { href: "/audit", founderLabel: "Audit Proof", caLabel: "Audit Chain", hint: "SHA-256 verification", perm: "audit" },
     ],

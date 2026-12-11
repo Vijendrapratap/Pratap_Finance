@@ -5,7 +5,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsx --test lib/position.test.ts"
+    "test": "tsx --test lib/position.test.ts lib/indian-tax.test.ts"
   },
   "dependencies": {
     "next": "^15.5.4",

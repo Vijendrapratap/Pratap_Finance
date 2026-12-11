@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { DeskGate, Figure, Money } from "@/components/ui";
+import { DeskGate, Figure, Mark, Money } from "@/components/ui";
 import { useDesk } from "@/lib/desk";
+import { upcomingComplianceDates } from "@/lib/indian-tax";
 import { formatPaise, indianFY, previousFY } from "@/lib/money";
 import { attention, derivePosition } from "@/lib/position";
+import { specimen } from "@/lib/specimen";
 
 export default function PositionPage() {
   return (
@@ -23,6 +25,7 @@ function PositionBody() {
   const founderShort = position.shortfall > 0;
   const caBroken = position.difference !== 0;
   const empty = position.debit === 0 && position.credit === 0;
+  const deadlines = upcomingComplianceDates({ stateCode: specimen.tenantProfile.state_code, qrmp: false }).slice(0, 4);
 
   return (
     <>
@@ -140,6 +143,33 @@ function PositionBody() {
               <Link href={note.href}>
                 <i className={`pip ${note.tone}`} aria-hidden="true" />
                 <span>{note.text}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="look">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+          <p className="kicker">Upcoming statutory deadlines</p>
+          <div style={{ display: "flex", gap: 14, fontSize: 13 }}>
+            <Link href="/gst" style={{ textDecoration: "underline", color: "var(--stone)" }}>GST workbench</Link>
+            <Link href="/tools" style={{ textDecoration: "underline", color: "var(--stone)" }}>Full calendar & calculators</Link>
+          </div>
+        </div>
+        <ul>
+          {deadlines.map((d) => (
+            <li key={d.id}>
+              <Link href="/gst">
+                <i className={`pip ${d.status === "OVERDUE" ? "late" : d.status === "DUE_SOON" ? "wait" : "ok"}`} aria-hidden="true" />
+                <span>
+                  <strong>{d.dueLabel}</strong> · {d.filing} ({d.periodLabel}) — <span style={{ color: "var(--stone)" }}>{d.note}</span>
+                </span>
+                <span style={{ marginLeft: "auto" }}>
+                  <Mark tone={d.status === "OVERDUE" ? "late" : d.status === "DUE_SOON" ? "wait" : "ok"}>
+                    {d.daysLeft < 0 ? `${Math.abs(d.daysLeft)}d overdue` : d.daysLeft === 0 ? "Due today" : `In ${d.daysLeft}d`}
+                  </Mark>
+                </span>
               </Link>
             </li>
           ))}

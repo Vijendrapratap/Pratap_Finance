@@ -74,3 +74,31 @@ func TestComputeLineGST_ExportLUT(t *testing.T) {
 		t.Fatalf("got %s, want %s", res.TotalINR, want)
 	}
 }
+
+func TestValidateGSTIN(t *testing.T) {
+	info, err := ValidateGSTIN("27aabcu9603r1zn")
+	if err != nil {
+		t.Fatalf("expected valid GSTIN, got %v", err)
+	}
+	if info.StateCode != "27" || info.StateName != "Maharashtra" {
+		t.Fatalf("unexpected state: %+v", info)
+	}
+	if info.PAN != "AABCU9603R" || info.EntityTypeCode != "C" {
+		t.Fatalf("unexpected PAN/entity: %+v", info)
+	}
+
+	infoKA, err := ValidateGSTIN("29AAACC1206D1ZC")
+	if err != nil {
+		t.Fatalf("expected valid KA GSTIN, got %v", err)
+	}
+	if infoKA.StateCode != "29" || infoKA.StateName != "Karnataka" {
+		t.Fatalf("unexpected KA state: %+v", infoKA)
+	}
+
+	if _, err := ValidateGSTIN("27AABCU9603R1Z0"); err == nil {
+		t.Fatalf("expected checksum failure, got nil")
+	}
+	if _, err := ValidateGSTIN("99AABCU9603R1ZN"); err == nil {
+		t.Fatalf("expected invalid state code failure, got nil")
+	}
+}

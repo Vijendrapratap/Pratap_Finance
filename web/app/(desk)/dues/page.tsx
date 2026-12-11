@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
+import { ReminderDialog } from "@/components/reminder-dialog";
 import { DeskGate, Mark, Money, PageHead } from "@/components/ui";
 import { useDesk } from "@/lib/desk";
 import { useListKeys } from "@/lib/keys";
 import { paise } from "@/lib/money";
+import { specimen, specimenCompany } from "@/lib/specimen";
 import type { AgeingRow } from "@/lib/types";
 
 const buckets = [
@@ -26,8 +28,9 @@ export default function DuesPage() {
 }
 
 function DuesBody() {
-  const { mode, ageingAR, ageingAP } = useDesk();
+  const { mode, ageingAR, ageingAP, parties } = useDesk();
   const [view, setView] = useState<"AR" | "AP">("AR");
+  const [reminding, setReminding] = useState<AgeingRow | null>(null);
   const router = useRouter();
   const rows = view === "AR" ? ageingAR : ageingAP;
   const open = useCallback(
@@ -74,6 +77,7 @@ function DuesBody() {
                   </th>
                 ))}
                 <th className="num">Open</th>
+                {view === "AR" ? <th className="num">Action</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -93,12 +97,49 @@ function DuesBody() {
                       <Bucket view={view} value={paise(row.net_balance)} always />
                     </strong>
                   </td>
+                  {view === "AR" ? (
+                    <td className="num">
+                      {paise(row.net_balance) > 0 ? (
+                        <button
+                          className="btn-quiet"
+                          type="button"
+                          style={{ padding: "4px 10px", fontSize: 12 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReminding(row);
+                          }}
+                        >
+                          Remind
+                        </button>
+                      ) : null}
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {reminding ? (
+        <ReminderDialog
+          companyName={specimenCompany}
+          partyName={reminding.legal_name}
+          invoiceNumber="Open Receivable Balance"
+          amountDuePaise={Math.max(0, paise(reminding.net_balance))}
+          daysOverdue={
+            paise(reminding.bucket_90_plus) > 0
+              ? 90
+              : paise(reminding.bucket_46_90) > 0
+                ? 46
+                : paise(reminding.bucket_31_45) > 0
+                  ? 31
+                  : undefined
+          }
+          upiId={specimen.tenantProfile.upi_id}
+          initialPhone={parties.find((p) => p.id === reminding.party_id)?.phone}
+          onClose={() => setReminding(null)}
+        />
+      ) : null}
     </>
   );
 }

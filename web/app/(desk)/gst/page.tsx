@@ -5,6 +5,7 @@ import { DeskGate, Figure, Mark, Money, PageHead } from "@/components/ui";
 import { can } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useDesk } from "@/lib/desk";
+import { GST_STATE_NAMES, upcomingComplianceDates } from "@/lib/indian-tax";
 import { paise } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import { specimen } from "@/lib/specimen";
@@ -29,6 +30,8 @@ function GSTBody() {
   const { session } = useSession();
   const [period, setPeriod] = useState(session?.specimen ? "112026" : currentReturnPeriod());
   const [tab, setTab] = useState<"3B" | "1" | "2B">("3B");
+  const [scheme, setScheme] = useState<"MONTHLY" | "QRMP">("MONTHLY");
+  const [stateCode, setStateCode] = useState("27");
   const [g1, setG1] = useState<GSTR1Summary | null>(null);
   const [g2b, setG2b] = useState<GSTR2BReconcileRow[]>([]);
   const [g3b, setG3b] = useState<GSTR3BSummary | null>(null);
@@ -65,6 +68,15 @@ function GSTBody() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, period]);
+
+  useEffect(() => {
+    if (!session || session.specimen) return;
+    api.tenantProfile(session).then((p) => {
+      if (p.state_code) setStateCode(p.state_code);
+    }).catch(() => {});
+  }, [session]);
+
+  const dueDates = upcomingComplianceDates({ stateCode, qrmp: scheme === "QRMP" }).slice(0, 4);
 
   async function fileReturn(kind: "GSTR1" | "GSTR3B") {
     if (!session || session.specimen) return;
@@ -149,6 +161,42 @@ function GSTBody() {
           </div>
         </section>
       ) : null}
+
+      <section className="sheet" style={{ padding: 18, marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <p className="kicker">Personalised GST, TDS & Advance Tax Calendar</p>
+            <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--stone)" }}>
+              State {stateCode} ({GST_STATE_NAMES[stateCode] ?? "India"}) · {scheme === "QRMP" ? "Quarterly QRMP (3B due 22nd/24th by state)" : "Monthly Regular (GSTR-1 11th · GSTR-3B 20th)"}
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <select className="field" style={{ width: 170 }} value={stateCode} onChange={(e) => setStateCode(e.target.value)} aria-label="Company GST state">
+              {Object.entries(GST_STATE_NAMES).map(([code, name]) => (
+                <option key={code} value={code}>{code} · {name}</option>
+              ))}
+            </select>
+            <div className="bind" style={{ width: 180 }}>
+              <button type="button" data-on={scheme === "MONTHLY"} onClick={() => setScheme("MONTHLY")}>Monthly</button>
+              <button type="button" data-on={scheme === "QRMP"} onClick={() => setScheme("QRMP")}>QRMP</button>
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 14 }}>
+          {dueDates.map((d) => (
+            <div key={d.id} style={{ padding: 12, borderRadius: 8, border: "1px solid var(--hairline)", background: "var(--canvas)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <strong style={{ fontSize: 13 }}>{d.filing}</strong>
+                <Mark tone={d.status === "OVERDUE" ? "late" : d.status === "DUE_SOON" ? "wait" : "ok"}>
+                  {d.daysLeft < 0 ? `${Math.abs(d.daysLeft)}d late` : d.daysLeft === 0 ? "Today" : `${d.daysLeft}d`}
+                </Mark>
+              </div>
+              <div className="num" style={{ marginTop: 6, fontSize: 14, fontWeight: 600 }}>{d.dueLabel}</div>
+              <div style={{ marginTop: 4, fontSize: 12, color: "var(--stone)" }}>{d.periodLabel} · {d.note}</div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {tab === "3B" && g3b ? (
         <div className="sheet">
