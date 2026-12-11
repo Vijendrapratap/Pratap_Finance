@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: finos-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERPASS:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-finos}
+      APP_DB_USER: ${APP_DB_USER:-finos_app}
+      APP_DB_PASS: ${APP_DB_PASS:-finos_app_dev}
+      MIGRATOR_DB_USER: ${MIGRATOR_DB_USER:-finos_migrator}
+      MIGRATOR_DB_PASS: ${MIGRATOR_DB_PASS:-finos_migrator_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - finos_pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d ${POSTGRES_DB:-finos}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: finos-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-finosminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-finosminio123}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - finos_miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: finos-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $${MINIO_ROOT_USER:-finosminio} $${MINIO_ROOT_PASSWORD:-finosminio123};
+      mc mb --ignore-existing local/$${S3_BUCKET:-finos-vault};
+      mc anonymous set none local/$${S3_BUCKET:-finos-vault};
+      exit 0;
+      "
+
+volumes:
+  finos_pgdata:
+  finos_miniodata:

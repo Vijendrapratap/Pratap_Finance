@@ -1,0 +1,9 @@
+bin/
+.env
+*.local
+*.log
+coverage.out
+dist/
+node_modules/
+.next/
+tmp/
