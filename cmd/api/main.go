@@ -21,21 +21,41 @@ import (
 	"github.com/shopspring/decimal"
 	"golang.org/x/time/rate"
 
+	"github.com/vijendrapratap/finos/internal/agent"
+	"github.com/vijendrapratap/finos/internal/assets"
+	"github.com/vijendrapratap/finos/internal/compliance"
+	"github.com/vijendrapratap/finos/internal/expenses"
+	"github.com/vijendrapratap/finos/internal/gateways"
+	"github.com/vijendrapratap/finos/internal/invoicing"
+	"github.com/vijendrapratap/finos/internal/knowledge"
 	"github.com/vijendrapratap/finos/internal/ledger"
+	"github.com/vijendrapratap/finos/internal/payroll"
 	"github.com/vijendrapratap/finos/internal/platform/auth"
 	"github.com/vijendrapratap/finos/internal/platform/config"
 	"github.com/vijendrapratap/finos/internal/platform/crypto"
 	platformdb "github.com/vijendrapratap/finos/internal/platform/db"
 	"github.com/vijendrapratap/finos/internal/platform/middleware"
+	"github.com/vijendrapratap/finos/internal/reports"
+	"github.com/vijendrapratap/finos/internal/vault"
 )
 
 type apiServer struct {
-	pool      *pgxpool.Pool
-	cfg       config.Config
-	logger    *slog.Logger
-	encryptor *crypto.EnvelopeEncryptor
-	tokens    *auth.TokenService
-	ledger    *ledger.Service
+	pool       *pgxpool.Pool
+	cfg        config.Config
+	logger     *slog.Logger
+	encryptor  *crypto.EnvelopeEncryptor
+	tokens     *auth.TokenService
+	ledger     *ledger.Service
+	vault      *vault.Service
+	invoicing  *invoicing.Service
+	expenses   *expenses.Service
+	reports    *reports.Service
+	gateways   *gateways.Service
+	compliance *compliance.Service
+	payroll    *payroll.Service
+	agent      *agent.Service
+	assets     *assets.Service
+	knowledge  *knowledge.Service
 }
 
 func main() {
@@ -67,13 +87,40 @@ func main() {
 		os.Exit(1)
 	}
 
+	vaultStore, err := vault.NewLocalFSStore(os.Getenv("VAULT_LOCAL_DIR"))
+	if err != nil {
+		logger.Error("vault_store_init_failed", slog.Any("err", err))
+		os.Exit(1)
+	}
+	ledgerSvc := ledger.NewService(pool)
+	vaultSvc := vault.NewService(pool, vaultStore)
+	invSvc := invoicing.NewService(pool, ledgerSvc)
+	expSvc := expenses.NewService(pool, ledgerSvc)
+	repSvc := reports.NewService(pool)
+	gwSvc := gateways.NewService(pool, ledgerSvc, invSvc, expSvc)
+	compSvc := compliance.NewService(pool, compliance.SandboxGSPProvider{})
+	paySvc := payroll.NewService(pool, ledgerSvc)
+	agentSvc := agent.NewService(pool, agent.NewLLMClientFromEnv(), vaultSvc, ledgerSvc, invSvc, expSvc, repSvc, compSvc, paySvc)
+	assetSvc := assets.NewService(pool, ledgerSvc)
+	knowSvc := knowledge.NewService(pool)
+
 	srv := &apiServer{
-		pool:      pool,
-		cfg:       cfg,
-		logger:    logger,
-		encryptor: enc,
-		tokens:    tokens,
-		ledger:    ledger.NewService(pool),
+		pool:       pool,
+		cfg:        cfg,
+		logger:     logger,
+		encryptor:  enc,
+		tokens:     tokens,
+		ledger:     ledgerSvc,
+		vault:      vaultSvc,
+		invoicing:  invSvc,
+		expenses:   expSvc,
+		reports:    repSvc,
+		gateways:   gwSvc,
+		compliance: compSvc,
+		payroll:    paySvc,
+		agent:      agentSvc,
+		assets:     assetSvc,
+		knowledge:  knowSvc,
 	}
 
 	r := srv.routes()
@@ -115,8 +162,12 @@ func (s *apiServer) routes() http.Handler {
 	r.Get("/healthz", s.handleHealth)
 
 	r.Route("/api/v1", func(api chi.Router) {
+		api.Post("/auth/register", s.handleRegister)
 		api.Post("/auth/login", s.handleLogin)
 		api.Post("/auth/refresh", s.handleRefresh)
+		api.Get("/public/invoices/{token}", s.handlePublicInvoice)
+		api.Get("/gst/hsn-sac", s.handleSearchHSNSAC)
+		api.Get("/fx/rate", s.handleGetFXRate)
 
 		api.Group(func(authed chi.Router) {
 			authed.Use(middleware.Authenticate(s.tokens))
@@ -132,6 +183,73 @@ func (s *apiServer) routes() http.Handler {
 			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/ledger/ageing", s.handleAgeingReport)
 			authed.With(middleware.RequirePermission(auth.PermTallyImport)).Post("/ledger/tally-import", s.handleTallyImport)
 			authed.With(middleware.RequirePermission(auth.PermAuditVerify)).Get("/audit/verify", s.handleVerifyAudit)
+
+			// Phase 2: Document Vault, Invoicing, Vendor Bills, Financial Statements & Activity
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/vault/documents", s.handleListDocuments)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/vault/documents", s.handleUploadDocument)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/vault/documents/{id}/download", s.handleDownloadDocument)
+
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/items", s.handleListItems)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/items", s.handleCreateItem)
+
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/invoices", s.handleListInvoices)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/invoices", s.handleCreateInvoice)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/invoices/{id}", s.handleGetInvoice)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/invoices/{id}/post", s.handlePostInvoice)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/invoices/{id}/receipt", s.handleRecordReceipt)
+
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/bills", s.handleListBills)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/bills", s.handleCreateBill)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/bills/{id}/post", s.handlePostBill)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/bills/{id}/payment", s.handleRecordBillPayment)
+
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/reports/statements", s.handleFinancialStatements)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/activity", s.handleListActivity)
+
+			// Phase 2C: Banking & Gateway Reconciliation
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/banking/accounts", s.handleListBankAccounts)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/banking/accounts", s.handleCreateBankAccount)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/banking/transactions", s.handleListBankTransactions)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/banking/accounts/{id}/import-csv", s.handleImportBankCSV)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/banking/transactions/{id}/reconcile", s.handleReconcileBankTx)
+
+			// Phase 2C: GST Compliance & Sandbox GSP Filing
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/gst/gstr1", s.handleGSTR1)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/gst/gstr2b", s.handleListGSTR2B)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/gst/gstr2b/import", s.handleImportGSTR2B)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/gst/gstr3b", s.handleGSTR3B)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/gst/file", s.handleFileGSTReturn)
+
+			// Phase 2D: Payroll & TDS
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/payroll/employees", s.handleListEmployees)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/payroll/employees", s.handleCreateEmployee)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/payroll/runs", s.handleListPayrollRuns)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/payroll/runs", s.handleRunPayroll)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/payroll/runs/{id}/neft", s.handleExportNEFT)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/payroll/tds-summary", s.handleTDSSummary)
+
+			// Phase 3: Agentic Financial OS (Approval Inbox, Habit Coach, Ask-Your-Books Copilot)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/agent/drafts", s.handleListDrafts)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/agent/drafts/from-document/{id}", s.handleProposeBillFromDoc)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/agent/drafts/{id}/review", s.handleReviewDraft)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/agent/insights", s.handleListInsights)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Post("/agent/insights/scan", s.handleRunHabitScan)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Post("/agent/copilot", s.handleCopilotConverse)
+
+			// Phase 4: Company Profile, Recurring Invoices, E-Invoice IRN, Fixed Assets, Knowledge & Tally Export
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/tenant/profile", s.handleGetTenantProfile)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Put("/tenant/profile", s.handleUpdateTenantProfile)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/invoices/{id}/irn", s.handleGenerateInvoiceIRN)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/invoices/recurring", s.handleListRecurring)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/invoices/recurring", s.handleCreateRecurring)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/invoices/recurring/run", s.handleRunRecurring)
+
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/assets", s.handleListAssets)
+			authed.With(middleware.RequirePermission(auth.PermMasterWrite)).Post("/assets", s.handleRegisterAsset)
+			authed.With(middleware.RequirePermission(auth.PermLedgerPost)).Post("/assets/depreciate", s.handleRunDepreciation)
+
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/knowledge/playbook", s.handleSearchPlaybook)
+			authed.With(middleware.RequirePermission(auth.PermLedgerRead)).Get("/reports/tally-export", s.handleExportTallyXML)
 		})
 	})
 

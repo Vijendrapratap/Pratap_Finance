@@ -14,9 +14,16 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/vijendrapratap/finos/internal/agent"
+	"github.com/vijendrapratap/finos/internal/compliance"
+	"github.com/vijendrapratap/finos/internal/expenses"
+	"github.com/vijendrapratap/finos/internal/invoicing"
 	"github.com/vijendrapratap/finos/internal/ledger"
+	"github.com/vijendrapratap/finos/internal/payroll"
 	"github.com/vijendrapratap/finos/internal/platform/config"
 	platformdb "github.com/vijendrapratap/finos/internal/platform/db"
+	"github.com/vijendrapratap/finos/internal/reports"
+	"github.com/vijendrapratap/finos/internal/vault"
 )
 
 // AuditChainVerifyArgs schedules an asynchronous MCA Rule 3(1) hash-chain audit check for a tenant.
@@ -55,6 +62,31 @@ func (w *AuditVerifyWorker) Work(ctx context.Context, job *river.Job[AuditChainV
 	return nil
 }
 
+// HabitScanArgs schedules a proactive financial habit & compliance scan for a tenant.
+type HabitScanArgs struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+func (HabitScanArgs) Kind() string { return "habit_coach_scan" }
+
+type HabitScanWorker struct {
+	river.WorkerDefaults[HabitScanArgs]
+	agent  *agent.Service
+	logger *slog.Logger
+}
+
+func (w *HabitScanWorker) Work(ctx context.Context, job *river.Job[HabitScanArgs]) error {
+	insights, err := w.agent.RunHabitScan(ctx, job.Args.TenantID)
+	if err != nil {
+		return err
+	}
+	w.logger.Info("habit_coach_scan_completed",
+		slog.String("tenant_id", job.Args.TenantID.String()),
+		slog.Int("insights_count", len(insights)),
+	)
+	return nil
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	cfg, err := config.Load()
@@ -74,8 +106,18 @@ func main() {
 	defer pool.Close()
 
 	ledgerSvc := ledger.NewService(pool)
+	vaultStore, _ := vault.NewLocalFSStore(os.Getenv("VAULT_LOCAL_DIR"))
+	vaultSvc := vault.NewService(pool, vaultStore)
+	invSvc := invoicing.NewService(pool, ledgerSvc)
+	expSvc := expenses.NewService(pool, ledgerSvc)
+	repSvc := reports.NewService(pool)
+	compSvc := compliance.NewService(pool, compliance.SandboxGSPProvider{})
+	paySvc := payroll.NewService(pool, ledgerSvc)
+	agentSvc := agent.NewService(pool, agent.NewLLMClientFromEnv(), vaultSvc, ledgerSvc, invSvc, expSvc, repSvc, compSvc, paySvc)
+
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &AuditVerifyWorker{service: ledgerSvc, logger: logger})
+	river.AddWorker(workers, &HabitScanWorker{agent: agentSvc, logger: logger})
 
 	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{

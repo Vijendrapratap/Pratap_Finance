@@ -11,7 +11,7 @@ MIGRATION_DIR := db/migrations
 MIGRATE_DB_URL ?= postgres://finos_migrator:finos_migrator_dev@localhost:5432/finos?sslmode=disable
 APP_DB_URL ?= postgres://finos_app:finos_app_dev@localhost:5432/finos?sslmode=disable
 
-.PHONY: help up down sqlc migrate-status migrate-up migrate-down test test-unit test-integration build run-api run-worker check-confirm-host
+.PHONY: help up down sqlc migrate-status migrate-up migrate-down test test-unit test-integration build run-api run-worker desk check-confirm-host
 
 help:
 	@echo "FinOS Makefile Targets:"
@@ -27,6 +27,7 @@ help:
 	@echo "  build             Build cmd/api and cmd/worker binaries"
 	@echo "  run-api           Run HTTP API server"
 	@echo "  run-worker        Run River background worker"
+	@echo "  desk              Run the FinOS desk (Next.js) on :3000"
 
 check-confirm-host:
 	@target_host=$$(python3 -c 'import sys,urllib.parse as u; print(u.urlparse(sys.argv[1]).hostname or "")' "$(MIGRATE_DB_URL)"); \
@@ -78,3 +79,6 @@ run-api:
 
 run-worker:
 	$(GO) run ./cmd/worker
+
+desk:
+	cd web && npm run dev

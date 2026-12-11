@@ -7,3 +7,6 @@ dist/
 node_modules/
 .next/
 tmp/
+.finos_vault_data/
+*.tsbuildinfo
+next-env.d.ts

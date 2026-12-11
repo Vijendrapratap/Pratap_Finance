@@ -56,6 +56,8 @@ func DefaultIndianStartupCOA() []COASeedAccount {
 		{Code: "2240", Name: "TDS Payable - Sec 194J (Professional/Tech)", AccountType: "LIABILITY", NormalBalance: "CREDIT", ScheduleIIIGroup: "OTHER_CURRENT_LIABILITIES", Currency: "INR"},
 		{Code: "2250", Name: "TDS Payable - Sec 195 (Foreign)", AccountType: "LIABILITY", NormalBalance: "CREDIT", ScheduleIIIGroup: "OTHER_CURRENT_LIABILITIES", Currency: "INR"},
 		{Code: "2310", Name: "Director Current Account (Reimbursable)", AccountType: "LIABILITY", NormalBalance: "CREDIT", ScheduleIIIGroup: "OTHER_CURRENT_LIABILITIES", Currency: "INR"},
+		{Code: "2320", Name: "Net Salary Payable", AccountType: "LIABILITY", NormalBalance: "CREDIT", ScheduleIIIGroup: "OTHER_CURRENT_LIABILITIES", Currency: "INR"},
+		{Code: "2330", Name: "PF & Professional Tax Payable", AccountType: "LIABILITY", NormalBalance: "CREDIT", ScheduleIIIGroup: "OTHER_CURRENT_LIABILITIES", Currency: "INR"},
 
 		// Equity
 		{Code: "3010", Name: "Paid-Up Share Capital", AccountType: "EQUITY", NormalBalance: "CREDIT", ScheduleIIIGroup: "SHAREHOLDERS_FUNDS_SHARE_CAPITAL", Currency: "INR"},
