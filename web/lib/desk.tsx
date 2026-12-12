@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { defaultMode } from "./access";
 import { api, ApiError } from "./api";
 import { indianFY } from "./money";
 import { useSession } from "./session";
@@ -43,9 +42,7 @@ export function DeskProvider({ children }: { children: React.ReactNode }) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    const saved = localStorage.getItem("finos.mode");
-    if (saved === "founder" || saved === "ca") setModeState(saved);
-    else if (session) setModeState(defaultMode(session.role));
+    setModeState("founder");
   }, [session]);
 
   const setMode = useCallback((next: Mode) => {

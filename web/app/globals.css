@@ -146,6 +146,43 @@ p, .lede { text-wrap: pretty; }
 }
 .nav-group:first-child { margin-top: 2px; }
 
+.nav-cat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.nav-cat:hover {
+  background: color-mix(in srgb, var(--bone) 60%, transparent);
+}
+.nav-cat[data-open="true"] {
+  background: color-mix(in srgb, var(--bone) 45%, transparent);
+}
+.nav-cat-chevron {
+  font-size: 11px;
+  color: var(--stone);
+  transition: transform 0.14s ease;
+}
+.nav-cat[data-open="true"] .nav-cat-chevron {
+  transform: rotate(90deg);
+}
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  padding-left: 8px;
+  margin-bottom: 4px;
+}
+
 .ask-fab {
   position: fixed;
   right: 24px;

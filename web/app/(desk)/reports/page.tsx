@@ -92,9 +92,9 @@ function ReportsBody() {
   return (
     <>
       <PageHead
-        kicker={mode === "ca" ? `Schedule III Financial Statements · ${fy}` : `Company Health · ${fy}`}
-        title={mode === "ca" ? "Balance Sheet, P&L & Cash Flow" : "What the company owns, owes & earned"}
-        lede="Computed live from posted ledger entries. Toggle Founder / CA mode on the left or click Explain on any line for plain English."
+        kicker={`Company Health · ${fy}`}
+        title="What the company owns, owes & earned"
+        lede="Computed live from posted ledger entries. Click Explain on any row for plain-English context."
         actions={
           <div className="row-actions">
             {!session?.specimen ? (

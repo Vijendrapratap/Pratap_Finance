@@ -14,49 +14,55 @@ import type { Citation, DraftAction } from "@/lib/types";
 
 type NavItem = {
   href: string;
-  founderLabel: string;
-  caLabel: string;
+  label: string;
   hint: string;
   perm: "read" | "tally" | "audit";
 };
 
-const navGroups: { title: string; items: NavItem[] }[] = [
+const topLinks: NavItem[] = [
+  { href: "/position", label: "Home", hint: "Cash, bank & safe to spend", perm: "read" },
+  { href: "/copilot", label: "AI Copilot", hint: "Ask books & approve drafts", perm: "read" },
+];
+
+const navCategories: { id: string; title: string; items: NavItem[] }[] = [
   {
-    title: "Overview",
+    id: "invoices",
+    title: "Invoices",
     items: [
-      { href: "/position", founderLabel: "Home", caLabel: "Position", hint: "Cash & safe to spend", perm: "read" },
-      { href: "/copilot", founderLabel: "AI Copilot & Approvals", caLabel: "Copilot & Inbox", hint: "Ask books & approve drafts", perm: "read" },
+      { href: "/sales", label: "Send Invoices", hint: "GST & USD Export invoices", perm: "read" },
+      { href: "/parties", label: "Clients & Vendors", hint: "GSTIN check & contacts", perm: "read" },
+      { href: "/dues", label: "Pending Dues", hint: "Unpaid invoices & reminders", perm: "read" },
     ],
   },
   {
-    title: "Money In & Out",
+    id: "expenses",
+    title: "Expenses",
     items: [
-      { href: "/sales", founderLabel: "Send Invoices", caLabel: "Sales & Invoices", hint: "GST & USD Export invoices", perm: "read" },
-      { href: "/purchases", founderLabel: "Bills & Expenses", caLabel: "Bills & RCM", hint: "Vendor bills, PDFs & TDS", perm: "read" },
-      { href: "/banking", founderLabel: "Bank & Payouts", caLabel: "Banking & Recon", hint: "Match bank, Skydo & Wise", perm: "read" },
-      { href: "/parties", founderLabel: "Clients & Vendors", caLabel: "Parties", hint: "People you deal with", perm: "read" },
-      { href: "/dues", founderLabel: "Pending Dues", caLabel: "AR / AP Ageing", hint: "Who is late & MSME 45d", perm: "read" },
+      { href: "/purchases", label: "Bills & Expenses", hint: "Vendor bills, PDFs & TDS", perm: "read" },
+      { href: "/banking", label: "Bank & Payouts", hint: "Match bank, Skydo & Wise", perm: "read" },
+      { href: "/payroll", label: "Salaries & TDS", hint: "Monthly salaries & 192/194J", perm: "read" },
+      { href: "/assets", label: "Laptops & Gear", hint: "Hardware & depreciation", perm: "read" },
     ],
   },
   {
-    title: "Team, Taxes & Docs",
+    id: "gst",
+    title: "GST & Compliance",
     items: [
-      { href: "/payroll", founderLabel: "Salaries & TDS", caLabel: "Payroll & TDS", hint: "Monthly salaries & 192/194J", perm: "read" },
-      { href: "/gst", founderLabel: "File GST", caLabel: "GSTR-1 / 2B / 3B", hint: "GST reconciliation & filing", perm: "read" },
-      { href: "/vault", founderLabel: "Saved Bills & Docs", caLabel: "Document Vault", hint: "All PDFs, FIRC & LUT docs", perm: "read" },
-      { href: "/assets", founderLabel: "Laptops & Gear", caLabel: "Fixed Assets", hint: "Hardware & depreciation", perm: "read" },
+      { href: "/gst", label: "File GST", hint: "GSTR-1, 2B, 3B & due dates", perm: "read" },
+      { href: "/vault", label: "Saved Bills & Docs", hint: "PDFs, FIRC & LUT docs", perm: "read" },
+      { href: "/tools", label: "GST Tools & Calculators", hint: "GSTIN check, due dates & reminders", perm: "read" },
     ],
   },
   {
+    id: "reports",
     title: "Reports & Setup",
     items: [
-      { href: "/reports", founderLabel: "Profit & Balance Sheet", caLabel: "Schedule III Statements", hint: "Balance sheet, P&L & cash", perm: "read" },
-      { href: "/books", founderLabel: "Ledgers", caLabel: "Trial Balance", hint: "Account balances", perm: "read" },
-      { href: "/activity", founderLabel: "Activity Log", caLabel: "MCA Edit Log", hint: "Who changed what", perm: "read" },
-      { href: "/settings", founderLabel: "Company Setup & Guide", caLabel: "Profile & HSN/SAC", hint: "GSTIN, LUT, UPI & rules", perm: "read" },
-      { href: "/tools", founderLabel: "GST Calculators & Tools", caLabel: "Compliance Utilities", hint: "GSTIN check, due dates & reminders", perm: "read" },
-      { href: "/import", founderLabel: "Import from Tally", caLabel: "From Tally", hint: "Read Tally XML/JSON", perm: "tally" },
-      { href: "/audit", founderLabel: "Audit Proof", caLabel: "Audit Chain", hint: "SHA-256 verification", perm: "audit" },
+      { href: "/reports", label: "Profit & Balance Sheet", hint: "Balance sheet, P&L & cash", perm: "read" },
+      { href: "/books", label: "Ledgers", hint: "Account balances", perm: "read" },
+      { href: "/activity", label: "Activity Log", hint: "Who changed what", perm: "read" },
+      { href: "/settings", label: "Company Setup", hint: "GSTIN, LUT, UPI & SAC codes", perm: "read" },
+      { href: "/import", label: "Import from Tally", hint: "Read Tally XML/JSON", perm: "tally" },
+      { href: "/audit", label: "Audit Chain", hint: "SHA-256 verification", perm: "audit" },
     ],
   },
 ];
@@ -65,10 +71,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { session, signOut } = useSession();
-  const { mode, setMode, parties } = useDesk();
+  const { parties } = useDesk();
   const [open, setOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [theme, setTheme] = useState<"paper" | "carbon">("paper");
+  const [openCats, setOpenCats] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const activeCat = navCategories.find((c) =>
+      c.items.some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)),
+    );
+    if (activeCat) {
+      setOpenCats((prev) => (prev[activeCat.id] ? prev : { ...prev, [activeCat.id]: true }));
+    }
+  }, [pathname]);
+
+  function toggleCategory(id: string) {
+    setOpenCats((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
 
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === "dark" ? "carbon" : "paper");
@@ -118,34 +138,52 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <kbd>Ctrl K</kbd>
         </button>
         <nav aria-label="Main navigation">
-          {navGroups.map((group) => {
-            const visible = group.items.filter((item) => can(session.role, item.perm));
+          {topLinks
+            .filter((item) => can(session.role, item.perm))
+            .map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                data-active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+              >
+                {item.label}
+              </Link>
+            ))}
+
+          {navCategories.map((cat) => {
+            const visible = cat.items.filter((item) => can(session.role, item.perm));
             if (visible.length === 0) return null;
+            const isOpen = Boolean(openCats[cat.id]);
             return (
-              <div key={group.title}>
-                <div className="nav-group">{group.title}</div>
-                {visible.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    data-active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
-                  >
-                    {mode === "ca" ? item.caLabel : item.founderLabel}
-                  </Link>
-                ))}
+              <div key={cat.id}>
+                <button
+                  type="button"
+                  className="nav-cat"
+                  data-open={isOpen}
+                  aria-expanded={isOpen}
+                  onClick={() => toggleCategory(cat.id)}
+                >
+                  <span>{cat.title}</span>
+                  <span className="nav-cat-chevron" aria-hidden="true">›</span>
+                </button>
+                {isOpen ? (
+                  <div className="nav-sub">
+                    {visible.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        data-active={pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             );
           })}
         </nav>
         <div className="rail-foot">
-          <div className="bind" role="group" aria-label="Reading">
-            <button type="button" data-on={mode === "founder"} onClick={() => setMode("founder")}>
-              Founder
-            </button>
-            <button type="button" data-on={mode === "ca"} onClick={() => setMode("ca")}>
-              CA
-            </button>
-          </div>
           <div className="who">
             <strong>{session.specimen ? specimenCompany : session.email}</strong>
             {roleLabel(session.role)}
@@ -178,7 +216,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </button>
 
       {askOpen ? <AgentDrawer onClose={() => setAskOpen(false)} /> : null}
-      {open ? <Command onClose={() => setOpen(false)} parties={parties} canPost={can(session.role, "post")} mode={mode} /> : null}
+      {open ? <Command onClose={() => setOpen(false)} parties={parties} canPost={can(session.role, "post")} /> : null}
     </div>
   );
 }
@@ -358,12 +396,10 @@ function Command({
   onClose,
   parties,
   canPost,
-  mode,
 }: {
   onClose: () => void;
   parties: { id: string; legal_name: string; display_name: string }[];
   canPost: boolean;
-  mode: "founder" | "ca";
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -371,11 +407,16 @@ function Command({
 
   const items = useMemo(() => {
     const places = [
-      ...navGroups.flatMap((g) =>
-        g.items.map((it) => ({
+      ...topLinks.map((it) => ({
+        href: it.href,
+        label: it.label,
+        hint: it.hint,
+      })),
+      ...navCategories.flatMap((c) =>
+        c.items.map((it) => ({
           href: it.href,
-          label: mode === "ca" ? it.caLabel : it.founderLabel,
-          hint: it.hint,
+          label: it.label,
+          hint: `${c.title} · ${it.hint}`,
         })),
       ),
       ...(canPost ? [{ href: "/entry", label: "Record journal entry", hint: "Manual debit/credit voucher" }] : []),
@@ -388,7 +429,7 @@ function Command({
     const q = query.trim().toLowerCase();
     const matched = q ? places.filter((item) => `${item.label} ${item.hint}`.toLowerCase().includes(q)) : places;
     return matched.slice(0, 12);
-  }, [canPost, mode, parties, query]);
+  }, [canPost, parties, query]);
 
   useEffect(() => {
     setCursor(0);

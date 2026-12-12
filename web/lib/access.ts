@@ -16,7 +16,7 @@ export function can(role: Role, perm: Perm): boolean {
 export function roleLabel(role: Role): string {
   switch (role) {
     case "FOUNDER_ADMIN":
-      return "Founder";
+      return "Admin";
     case "OPS_MANAGER":
       return "Operations";
     case "INTERNAL_ACCOUNTANT":
